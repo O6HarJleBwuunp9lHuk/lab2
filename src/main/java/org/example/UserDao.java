@@ -1,6 +1,7 @@
 package org.example;
 
 import org.hibernate.Session;
+import org.hibernate.SessionFactory;
 import org.hibernate.Transaction;
 import org.hibernate.query.Query;
 import org.apache.logging.log4j.LogManager;
@@ -12,9 +13,19 @@ import java.util.Optional;
 public class UserDao {
     private static final Logger logger = LogManager.getLogger(UserDao.class);
 
+    private final SessionFactory sessionFactory;
+
+    public UserDao() {
+        this(HibernateUtil.getSessionFactory());
+    }
+
+    public UserDao(SessionFactory sessionFactory) {
+        this.sessionFactory = sessionFactory;
+    }
+
     public Long save(User user) {
         Transaction transaction = null;
-        try (Session session = HibernateUtil.getSessionFactory().openSession()) {
+        try (Session session = sessionFactory.openSession()) {
             transaction = session.beginTransaction();
             session.persist(user);
             transaction.commit();
@@ -30,8 +41,12 @@ public class UserDao {
     }
 
     public Optional<User> findById(Long id) {
-        try (Session session = HibernateUtil.getSessionFactory().openSession()) {
+        Transaction transaction = null;
+        try (Session session = sessionFactory.openSession()) {
+            transaction = session.beginTransaction();
             User user = session.find(User.class, id);
+            transaction.commit();
+
             if (user != null) {
                 logger.debug("User found with ID: {}", id);
             } else {
@@ -39,30 +54,47 @@ public class UserDao {
             }
             return Optional.ofNullable(user);
         } catch (Exception e) {
+            if (transaction != null && transaction.isActive()) {
+                transaction.rollback();
+            }
             logger.error("Error finding user by ID {}: {}", id, e.getMessage(), e);
             throw new RuntimeException("Failed to find user by ID", e);
         }
     }
 
     public List<User> findAll() {
-        try (Session session = HibernateUtil.getSessionFactory().openSession()) {
+        Transaction transaction = null;
+        try (Session session = sessionFactory.openSession()) {
+            transaction = session.beginTransaction(); // ДОБАВИТЬ ТРАНЗАКЦИЮ
             Query<User> query = session.createQuery("FROM User ORDER BY id", User.class);
             List<User> users = query.list();
+            transaction.commit();
+
             logger.debug("Found {} users", users.size());
             return users;
         } catch (Exception e) {
+            if (transaction != null && transaction.isActive()) {
+                transaction.rollback();
+            }
             logger.error("Error finding all users: {}", e.getMessage(), e);
             throw new RuntimeException("Failed to find all users", e);
         }
     }
 
     public Optional<User> findByEmail(String email) {
-        try (Session session = HibernateUtil.getSessionFactory().openSession()) {
+        Transaction transaction = null;
+        try (Session session = sessionFactory.openSession()) {
+            transaction = session.beginTransaction();
             Query<User> query = session.createQuery("FROM User WHERE email = :email", User.class);
             query.setParameter("email", email);
             User user = query.uniqueResult();
+            transaction.commit();
+
             return Optional.ofNullable(user);
         } catch (Exception e) {
+            if (transaction != null && transaction.isActive()) {
+                transaction.rollback();
+            }
             logger.error("Error finding user by email {}: {}", email, e.getMessage(), e);
             throw new RuntimeException("Failed to find user by email", e);
         }
@@ -70,7 +102,7 @@ public class UserDao {
 
     public void update(User user) {
         Transaction transaction = null;
-        try (Session session = HibernateUtil.getSessionFactory().openSession()) {
+        try (Session session = sessionFactory.openSession()) {
             transaction = session.beginTransaction();
             session.merge(user);
             transaction.commit();
@@ -86,7 +118,7 @@ public class UserDao {
 
     public void delete(Long id) {
         Transaction transaction = null;
-        try (Session session = HibernateUtil.getSessionFactory().openSession()) {
+        try (Session session = sessionFactory.openSession()) {
             transaction = session.beginTransaction();
             User user = session.find(User.class, id);
             if (user != null) {
